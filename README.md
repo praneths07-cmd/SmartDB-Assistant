@@ -1,116 +1,152 @@
-# Generic Database Chatbot
+# Database Chatbot
 
-A production‑ready, generic Database Chatbot powered by Streamlit and local LLMs (via Ollama). This chatbot allows users to query any relational database (SQLite, PostgreSQL, MySQL, SQL Server, etc.) using natural language. It translates natural language questions into secure SELECT statements, executes them, and formats the output into clean, human‑readable answers.
+A locally-hosted Database Chatbot powered by **Streamlit** and local LLMs (via **Ollama**). This chatbot allows users to query a **MySQL** database using natural language. It translates questions into secure SELECT statements, executes them, and formats the output into clean, human‑readable answers — all running entirely on your local machine.
 
 ---
 
 ## 🏗️ Project Architecture & Files
 
-The project has been refactored into a modular, production-ready layout:
+```
+database chatbot/
+├── app.py              # Streamlit UI and application controller
+├── db_interface.py     # Database abstraction layer (SQLAlchemy + MySQL)
+├── sql_agent.py        # LLM interface for SQL generation & validation
+├── test_schema.py      # Quick schema verification script
+├── requirements.txt    # Python package dependencies
+├── .gitignore          # Git ignore rules
+├── README.md           # This file
+└── tests/
+    ├── test_db_interface.py   # Unit tests for database connector
+    └── test_sql_agent.py      # Unit tests for SQL agent
+```
 
-- **`app.py`**: The Streamlit user interface and application controller. It manages chat history, expands short-form queries, calls the SQL agent, executes queries using the database connector, and displays human-friendly answers.
-- **`db_interface.py`**: The database abstraction layer. It implements a generic `SQLAlchemyConnector` that can connect to any relational database using a standard SQLAlchemy connection string. It automatically handles database introspection (tables, columns, data types) and foreign key relationships.
-- **`sql_agent.py`**: The core LLM interface using Ollama (`qwen2.5:7b`). It contains the prompts and functions for database classification (checking if a query can be answered using the database), SQL generation, SQL cleaning/validation (preventing non-SELECT statements and injections), and SQL self-correction.
-- **`northwind.db`**: A sample SQLite database containing standard tables (Customers, Orders, Employees, Products, etc.) used as the default fallback for local testing.
-- **`Dockerfile`**: Defines the Docker container environment, packaging all dependencies and exposing the Streamlit service on port `8501`.
-- **`requirements.txt`**: Declares the Python packages required for the project, including database drivers like `psycopg2-binary` (PostgreSQL) and `pymysql` (MySQL).
-- **`tests/`**: Contains automated tests:
-  - `test_db_interface.py`: Unit tests verifying table extraction, data fetching, and foreign key relationships.
-  - `test_sql_agent.py`: Unit tests validating SQL cleaning, security filtering, and correct keyword generation.
+### File Descriptions
+
+| File | Purpose |
+|------|---------|
+| **`app.py`** | The Streamlit user interface. Manages chat history, expands short-form queries, calls the SQL agent, executes queries with self-correction (up to 2 retries), and displays human-friendly answers. |
+| **`db_interface.py`** | The database abstraction layer. Contains a generic `SQLAlchemyConnector` that connects to MySQL via PyMySQL. Handles schema introspection (tables, columns, types) and foreign key relationships. **Database connection settings are configured directly in this file.** |
+| **`sql_agent.py`** | The core LLM interface using Ollama (`qwen2.5:7b`). Contains functions for: relevance classification, table selection (for large schemas), SQL generation, SQL cleaning/validation (blocks non-SELECT statements), and SQL self-correction on error. |
+| **`test_schema.py`** | A quick standalone script to verify the database connection and print the extracted schema. |
+| **`requirements.txt`** | Python packages: `streamlit`, `ollama`, `sqlalchemy`, `pymysql`, `pytest`, `flake8`, `black`. |
+| **`tests/`** | Automated unit tests using `pytest`. Tests use temporary in-memory SQLite databases and mocked LLM calls — no external dependencies needed. |
 
 ---
 
-## 💻 Ryzen 7 & RTX 3050 Laptop Optimization
+## 💻 Hardware Recommendations
 
-Running local models smoothly on hardware like an **AMD Ryzen 7 CPU** and an **NVIDIA RTX 3050 GPU (4GB VRAM)** requires understanding how Ollama allocates resources:
+Running local models smoothly on an **AMD Ryzen 7 CPU** and **NVIDIA RTX 3050 GPU (4 GB VRAM)**:
 
-1. **GPU Acceleration**: A 7B parameter model like `qwen2.5:7b` requires approximately 4.7 GB of VRAM. While the RTX 3050 has 4GB of physical VRAM, Ollama handles this gracefully by performing **partial offloading** (running most layers on the GPU and the remaining layers on the Ryzen 7 CPU).
-2. **Setup for GPU**:
+1. **GPU Acceleration**: The `qwen2.5:7b` model requires ~4.7 GB VRAM. Ollama handles this by performing **partial offloading** — most layers run on the GPU, the rest fall back to the CPU.
+2. **Setup**:
    - Install the official **NVIDIA Drivers** and **CUDA Toolkit** on Windows.
-   - Run the native Windows installation of **Ollama**. It will automatically detect the RTX 3050 and use CUDA acceleration, yielding fast generation speeds (~20-30 tokens/second).
-3. **Running inside Docker**:
-   - If running the chatbot within Docker, ensure you install the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html).
-   - Run the container with GPU access enabled:
-     ```bash
-     docker run --gpus all -p 8501:8501 database-chatbot
-     ```
-
----
-
-## 🐳 Why do we have a Dockerfile?
-
-The `Dockerfile` is provided for the following reasons:
-1. **Consistency**: It ensures the application runs exactly the same way on any machine (development, staging, or production) by wrapping Python, package dependencies, and settings in a single container.
-2. **Simplified Deployment**: It allows you to deploy the chatbot to cloud platforms (AWS ECS, Google Cloud Run, Azure Container Instances) or orchestration platforms (Kubernetes) with a single command.
-3. **Isolate Dependencies**: It keeps the host system clean of additional database drivers, specific Python runtimes, and other dependencies.
+   - Install the native Windows build of **Ollama**. It automatically detects the RTX 3050 and uses CUDA acceleration (~20-30 tokens/second).
+3. **Performance Tips**:
+   - Close other GPU-intensive apps (games, editors) while using the chatbot.
+   - The first query after starting Ollama may be slower due to model loading. Subsequent queries are fast.
 
 ---
 
 ## ⚙️ How to Run the Project
 
-### Local Installation
+### 1. Start Ollama and Pull the Model
 
-1. **Start Ollama** and pull the required model:
-   ```bash
-   ollama pull qwen2.5:7b
-   ```
+```bash
+ollama pull qwen2.5:7b
+```
 
-2. **Configure virtual environment & dependencies**:
-   ```bash
-   python -m venv venv
-   # On Windows:
-   venv\Scripts\activate
-   # On macOS/Linux:
-   source venv/bin/activate
+### 2. Set Up Python Environment
 
-   pip install -r requirements.txt
-   ```
+```bash
+python -m venv venv
+# On Windows:
+venv\Scripts\activate
+# On macOS/Linux:
+source venv/bin/activate
 
-3. **Database Configuration** (Optional):
-   By default, the chatbot connects to the local `northwind.db`. To connect to a different database, set the `DATABASE_URL` environment variable:
-   ```bash
-   # Example for PostgreSQL:
-   set DATABASE_URL=postgresql://user:password@localhost:5432/dbname
-   # Example for MySQL:
-   set DATABASE_URL=mysql+pymysql://user:password@localhost:3306/dbname
-   ```
+pip install -r requirements.txt
+```
 
-4. **Launch Streamlit**:
-   ```bash
-   streamlit run app.py
-   ```
+### 3. Configure the Database Connection
 
-### Running with Docker
+Open **`db_interface.py`** and edit the configuration variables at the top of the file:
 
-1. **Build the container**:
-   ```bash
-   docker build -t database-chatbot .
-   ```
+```python
+# ==========================================
+# 🔧 DATABASE CONFIGURATION — Edit these values for your MySQL database
+# ==========================================
+DB_TYPE = "mysql"
+DB_HOST = "localhost"
+DB_PORT = "3306"
+DB_USER = "your_username"
+DB_PASSWORD = "your_password"
+DB_NAME = "your_database"
+# ==========================================
+```
 
-2. **Run the container**:
-   ```bash
-   docker run -p 8501:8501 -e DATABASE_URL="sqlite:///app/northwind.db" database-chatbot
-   ```
+Replace `your_username`, `your_password`, and `your_database` with your actual MySQL credentials and database name.
+
+### 4. Verify the Connection (Optional)
+
+```bash
+python test_schema.py
+```
+
+This prints the detected tables and columns to confirm the connection works.
+
+### 5. Launch the Chatbot
+
+```bash
+streamlit run app.py
+```
+
+The chatbot opens at `http://localhost:8501`.
 
 ---
 
 ## 🧪 Running Automated Tests
 
-Verify that connection management and query generation work by running:
 ```bash
 pytest
 ```
-All tests will run using a secure, temporary SQLite memory database.
+
+All tests use temporary SQLite databases and mocked LLM calls — no external database or Ollama instance required.
 
 ---
 
-## 🛡️ Key Features for Production Readiness
+## 🛡️ Key Features
 
 ### 1. SQL Self-Correction Loop
-If the generated SQL query encounters a database error (e.g. spelling error or incorrect column join), the system catches the error, passes the failed SQL and error message back to the LLM, and asks for a correction. It retries up to 2 times, ensuring smooth execution without user-facing crashes.
+If the generated SQL query fails (e.g. wrong column name or join), the system catches the error, passes the failed SQL and error message back to the LLM, and asks for a correction. It retries up to 2 times automatically.
 
 ### 2. Strict Security Filter
-The system inspects generated SQL string inputs for forbidden commands (`DELETE`, `UPDATE`, `DROP`, `ALTER`, etc.) before execution, guaranteeing that the database remains read-only.
+Generated SQL is inspected for forbidden commands (`DELETE`, `UPDATE`, `DROP`, `ALTER`, `INSERT`, etc.) before execution, guaranteeing read-only access.
 
-### 3. Short-Form query expansion
-Queries containing 3 or fewer words (e.g. `"customers count"`) are automatically expanded into descriptive questions for the SQL agent to prevent hallucinated statements.
+### 3. Smart Table Selection
+For large databases (>15 tables), the LLM first selects only the relevant tables, keeping the schema context small and generation fast.
+
+### 4. Short-Form Query Expansion
+Queries with 3 or fewer words (e.g. `"customers count"`) are automatically expanded into descriptive questions for better SQL generation.
+
+### 5. Conversation Context
+The chatbot maintains a rolling conversation history, allowing follow-up questions like "and what about last year?" to reference previous queries.
+
+---
+
+## 📦 Tech Stack
+
+| Technology | Role |
+|------------|------|
+| **Python 3.10+** | Core language |
+| **Streamlit** | Web-based chat UI |
+| **Ollama** | Local LLM inference engine |
+| **Qwen 2.5 7B** | Language model for SQL generation |
+| **SQLAlchemy** | Database abstraction & schema introspection |
+| **PyMySQL** | MySQL database driver |
+| **pytest** | Automated testing framework |
+
+---
+
+## 📄 License
+
+This project is for educational and internal use.

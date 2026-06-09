@@ -3,39 +3,19 @@ import time
 import streamlit as st
 
 from db_interface import get_connector, format_schema, format_relationships
-from sql_agent import generate_sql, is_database_question
+from sql_agent import generate_sql, is_database_question, generate_corrected_sql
 
-st.set_page_config(page_title="Database Chatbot", page_icon="DB", layout="wide")
+st.set_page_config(page_title="Database Chatbot", page_icon="DB", layout="centered")
 
 st.title("Database Chatbot")
 
-#------------ Sidebar Configuration ------------------
-import os
-
-st.sidebar.title("🔧 Database Configuration")
-
-# Allow dynamic connection configuration in the UI
-default_url = os.getenv("DATABASE_URL", "")
-db_url = st.sidebar.text_input(
-    "Database Connection URL",
-    value=default_url,
-    placeholder="sqlite:///northwind.db",
-    help="Enter a standard SQLAlchemy URL (e.g. mysql+pymysql://user:pass@host/dbname or postgresql://user:pass@host/dbname)"
-)
-
-# Connect to database and retrieve metadata for display
+# Connect to the database based on static settings in db_interface.py
 try:
-    connector = get_connector(db_url or None)
+    connector = get_connector()
     schema = connector.get_schema()
-    tables = list(schema.keys())
-    st.sidebar.success("✅ Connected")
-    st.sidebar.markdown(f"**Current DB Type**: `{connector.engine.name.upper()}`")
-    with st.sidebar.expander(f"📊 Available Tables ({len(tables)})", expanded=True):
-        for t in sorted(tables):
-            st.markdown(f"- `{t}`")
 except Exception as e:
-    st.sidebar.error(f"❌ Connection Failed:\n{e}")
-    tables = []
+    st.error(f"Failed to connect to the database: {e}")
+    st.stop()
 
 if "messages" not in st.session_state:
     st.session_state.messages = []
@@ -121,10 +101,28 @@ if question:
         st.write(question)
 
     try:
-        connector = get_connector(db_url or None)
-        schema = connector.get_schema()
-        schema_text = format_schema(schema)
-        relationship_text = format_relationships(connector.get_relationships())
+        connector = get_connector()
+        db_type = connector.engine.name
+        
+        # Select relevant tables to prevent local LLM context flooding and timeouts
+        from sql_agent import select_relevant_tables
+        all_table_names = list(schema.keys())
+        relevant_tables = select_relevant_tables(question, all_table_names, build_context())
+        filtered_schema = {t: schema[t] for t in relevant_tables if t in schema}
+        schema_text = format_schema(filtered_schema)
+        
+        # Filter relationships to only include those relevant to the selected tables
+        all_relationships = connector.get_relationships()
+        filtered_relationships = []
+        for rel in all_relationships:
+            parts = rel.split("->")
+            if len(parts) == 2:
+                t1 = parts[0].split(".")[0].strip()
+                t2 = parts[1].split(".")[0].strip()
+                if t1 in relevant_tables and t2 in relevant_tables:
+                    filtered_relationships.append(rel)
+                    
+        relationship_text = format_relationships(filtered_relationships)
         conversation_context = build_context()
 
         with st.chat_message("assistant"):
@@ -178,7 +176,6 @@ if question:
                     if retry_count <= max_retries:
                         with st.spinner(f"Self-correcting SQL (attempt {retry_count}/{max_retries})..."):
                             try:
-                                from sql_agent import generate_corrected_sql
                                 sql_query = generate_corrected_sql(
                                     question=question,
                                     schema_text=schema_text,

@@ -68,10 +68,41 @@ def validate_select_sql(sql):
     return cleaned
 
 
-def generate_sql(question, schema_text, relationship_text="", conversation_context=""):
+def select_relevant_tables(question, table_names, conversation_context=""):
+    """Identify which database tables are needed to answer the user's question.
+    If there are few tables (<= 15), returns all table names directly without filtering.
+    """
+    if len(table_names) <= 15:
+        return table_names
 
     prompt = f"""
-You are an expert SQL query generator for relational databases.
+Identify which database tables are required to answer the user's question.
+Respond ONLY with a comma-separated list of the relevant table names from the list below. Do not include any explanations, markdown, or extra words.
+
+Table Names:
+{", ".join(table_names)}
+
+User Question:
+{question}
+
+Relevant Tables:
+"""
+    try:
+        response = _chat_with_ollama(prompt)
+        content = response["message"]["content"].strip()
+        # Clean potential markdown or extra symbols
+        content = content.replace("`", "").replace("[", "").replace("]", "").replace("'", "").replace('"', "")
+        selected = [t.strip() for t in content.split(",") if t.strip() in table_names]
+        if not selected:
+            return table_names
+        return selected
+    except Exception:
+        return table_names
+
+
+def generate_sql(question, schema_text, relationship_text="", conversation_context=""):
+    prompt = f"""
+You are an expert MySQL query generator.
 
 Database Relationships:
 {relationship_text}
@@ -87,17 +118,17 @@ Rules:
 1. Return ONLY a SELECT statement.
 2. Do not include any explanations, markdown, or comments.
 3. Use only tables and columns present in the schema.
-4. Use the provided conversation context for follow‑up queries.
-5. Text comparisons must be case‑insensitive; use COLLATE NOCASE.
+4. Use the provided conversation context for follow-up queries.
+5. Generate valid MySQL syntax only. Do NOT use SQLite-specific syntax like COLLATE NOCASE.
 6. Return exactly one SELECT query.
-7. Do not generate UPDATE, DELETE, INSERT, DROP, ALTER, or other non‑SELECT statements.
+7. Do not generate UPDATE, DELETE, INSERT, DROP, ALTER, or other non-SELECT statements.
 
 Examples:
 
 Question:
 Who works in sales?
 SQL:
-SELECT name FROM employees WHERE department COLLATE NOCASE='sales';
+SELECT name FROM employees WHERE department='sales';
 
 Question:
 Who has the highest salary?
@@ -163,7 +194,7 @@ def generate_corrected_sql(
     conversation_context=""
 ):
     prompt = f"""
-You are an expert SQL query generator for relational databases.
+You are an expert MySQL query generator.
 A previously generated SQL query failed with an execution error. Please correct the SQL query to resolve the error.
 
 Database Relationships:
@@ -189,9 +220,9 @@ Rules:
 2. Return ONLY a SELECT statement.
 3. Do not include any explanations, markdown, or comments.
 4. Use only tables and columns present in the schema.
-5. Text comparisons must be case‑insensitive; use COLLATE NOCASE.
+5. Generate valid MySQL syntax only. Do NOT use SQLite-specific syntax.
 6. Return exactly one SELECT query.
-7. Do not generate UPDATE, DELETE, INSERT, DROP, ALTER, or other non‑SELECT statements.
+7. Do not generate UPDATE, DELETE, INSERT, DROP, ALTER, or other non-SELECT statements.
 
 Corrected SQL:
 """
