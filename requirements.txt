@@ -1,0 +1,9 @@
+streamlit
+ollama
+sqlalchemy
+pydantic
+psycopg2-binary
+pymysql
+pytest
+flake8
+black
