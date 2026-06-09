@@ -1,6 +1,8 @@
-# Database Chatbot
+# SmartDB-Assistant 🤖💬
 
-A locally-hosted Database Chatbot powered by **Streamlit** and local LLMs (via **Ollama**). This chatbot allows users to query a **MySQL** database using natural language. It translates questions into secure SELECT statements, executes them, and formats the output into clean, human‑readable answers — all running entirely on your local machine.
+> Talk to your MySQL database in plain English — AI chatbot with self-healing SQL generation, schema-aware context, and read-only security enforcement.
+
+A locally-hosted **AI-powered Natural Language to SQL** assistant built with **Streamlit**, **Ollama (Qwen 2.5 7B)**, and **SQLAlchemy**. Ask questions in plain English, and SmartDB-Assistant translates them into secure SQL queries, executes them against your MySQL database, and returns clean, human-readable answers — all running **100% locally** with no API keys or cloud dependencies.
 
 ---
 
