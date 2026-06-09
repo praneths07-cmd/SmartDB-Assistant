@@ -67,11 +67,12 @@ class SQLAlchemyConnector(DatabaseConnector):
 
 # Helper factory ------------------------------------------------------------
 
-def get_connector() -> DatabaseConnector:
-    """Create a connector based on the ``DATABASE_URL`` environment variable.
+def get_connector(db_url: str = None) -> DatabaseConnector:
+    """Create a connector based on the provided URL or ``DATABASE_URL`` environment variable.
     Defaults to the SQLite file bundled with the demo.
     """
-    db_url = os.getenv("DATABASE_URL")
+    if not db_url:
+        db_url = os.getenv("DATABASE_URL")
     if not db_url:
         # fallback to local SQLite file (same location as original code)
         base_dir = os.path.dirname(os.path.abspath(__file__))

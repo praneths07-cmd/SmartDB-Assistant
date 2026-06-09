@@ -5,11 +5,37 @@ import streamlit as st
 from db_interface import get_connector, format_schema, format_relationships
 from sql_agent import generate_sql, is_database_question
 
-st.set_page_config(page_title="Database Chatbot", page_icon="DB", layout="centered")
+st.set_page_config(page_title="Database Chatbot", page_icon="DB", layout="wide")
 
 st.title("Database Chatbot")
 
-#------------ Checking the message does the chatbot can answer or not------------------
+#------------ Sidebar Configuration ------------------
+import os
+
+st.sidebar.title("🔧 Database Configuration")
+
+# Allow dynamic connection configuration in the UI
+default_url = os.getenv("DATABASE_URL", "")
+db_url = st.sidebar.text_input(
+    "Database Connection URL",
+    value=default_url,
+    placeholder="sqlite:///northwind.db",
+    help="Enter a standard SQLAlchemy URL (e.g. mysql+pymysql://user:pass@host/dbname or postgresql://user:pass@host/dbname)"
+)
+
+# Connect to database and retrieve metadata for display
+try:
+    connector = get_connector(db_url or None)
+    schema = connector.get_schema()
+    tables = list(schema.keys())
+    st.sidebar.success("✅ Connected")
+    st.sidebar.markdown(f"**Current DB Type**: `{connector.engine.name.upper()}`")
+    with st.sidebar.expander(f"📊 Available Tables ({len(tables)})", expanded=True):
+        for t in sorted(tables):
+            st.markdown(f"- `{t}`")
+except Exception as e:
+    st.sidebar.error(f"❌ Connection Failed:\n{e}")
+    tables = []
 
 if "messages" not in st.session_state:
     st.session_state.messages = []
@@ -95,7 +121,7 @@ if question:
         st.write(question)
 
     try:
-        connector = get_connector()
+        connector = get_connector(db_url or None)
         schema = connector.get_schema()
         schema_text = format_schema(schema)
         relationship_text = format_relationships(connector.get_relationships())
